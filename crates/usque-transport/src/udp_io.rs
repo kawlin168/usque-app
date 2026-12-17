@@ -22,6 +22,7 @@ mod portable;
 #[cfg(test)]
 mod portable_readiness_contract_tests;
 pub(crate) mod receive_observation;
+#[cfg(any(test, windows, target_os = "android", target_os = "linux"))]
 mod segment;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod unix_batch;
