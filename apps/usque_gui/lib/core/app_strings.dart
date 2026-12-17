@@ -126,7 +126,7 @@ class AppStrings {
   }
 
   String tunnelOutputLabel(TargetPlatform platform) =>
-      platform == TargetPlatform.android
+      platform == TargetPlatform.android || platform == TargetPlatform.iOS
       ? _raw('vpn_mode')
       : _raw('tunnel_output');
 

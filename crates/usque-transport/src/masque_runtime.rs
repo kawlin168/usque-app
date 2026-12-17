@@ -31,7 +31,13 @@ use crate::socket::{SocketProtector, noop_socket_protector};
 use crate::socks5::Socks5Frontend;
 use crate::telemetry::ConnectionTimelineSnapshot;
 
+#[cfg(target_os = "ios")]
+const PACKET_QUEUE_CAPACITY: usize = 128;
+#[cfg(not(target_os = "ios"))]
 const PACKET_QUEUE_CAPACITY: usize = 1_024;
+#[cfg(target_os = "ios")]
+const PACKET_QUEUE_BYTE_CAPACITY: usize = 2 * 1024 * 1024;
+#[cfg(not(target_os = "ios"))]
 const PACKET_QUEUE_BYTE_CAPACITY: usize = PACKET_QUEUE_CAPACITY * u16::MAX as usize;
 
 /// Exclusive TUN packet I/O for one attach lifetime.

@@ -231,7 +231,7 @@ pub(crate) fn connected_peer_matches(peer: SocketAddr, expected: SocketAddr) -> 
     if peer == expected {
         return true;
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     if matches!((peer, expected), (SocketAddr::V6(a), SocketAddr::V6(b))
         if b.ip().is_unicast_link_local() && b.scope_id() == 0
             && a.ip() == b.ip() && a.port() == b.port())
@@ -248,7 +248,7 @@ pub(crate) async fn send_udp_to(
     bytes: &[u8],
     remote: SocketAddr,
 ) -> std::io::Result<usize> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     if let Ok(peer) = socket.peer_addr() {
         if !connected_peer_matches(peer, remote) {
             return Err(std::io::Error::new(
@@ -289,9 +289,9 @@ impl PreparedTcpSocket {
                     return Err(error);
                 }
                 let peer = stream.peer_addr()?;
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
                 let matches = connected_peer_matches(peer, remote);
-                #[cfg(not(target_os = "macos"))]
+                #[cfg(not(any(target_os = "macos", target_os = "ios")))]
                 let matches = peer == remote;
                 if !matches {
                     return Err(std::io::Error::new(
@@ -962,7 +962,7 @@ mod tests {
         );
         assert!(dropped.load(Ordering::Acquire));
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     #[tokio::test]
     async fn connected_agent_udp_preserves_exact_peer() {
         let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -1004,7 +1004,7 @@ mod tests {
                 .is_err()
         );
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     #[test]
     fn link_local_peer_uses_bound_scope_but_never_changes_ip_port_or_explicit_scope() {
         let packet = "[fe80::1]:443".parse().unwrap();

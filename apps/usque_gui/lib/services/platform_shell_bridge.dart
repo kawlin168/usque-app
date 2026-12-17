@@ -23,7 +23,7 @@ class PlatformShellBridge {
       _notices = ConnectionNoticeTracker(onNotice: _showNotice);
       _controller.addListener(_publishTrayState);
       _publishTrayState();
-    } else if (Platform.isAndroid) {
+    } else if (Platform.isAndroid || Platform.isIOS) {
       _controller.addListener(_publishAndroidLocale);
       _publishAndroidLocale();
     }
@@ -225,7 +225,9 @@ class PlatformShellBridge {
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       _controller.removeListener(_publishTrayState);
     }
-    if (Platform.isAndroid) _controller.removeListener(_publishAndroidLocale);
+    if (Platform.isAndroid || Platform.isIOS) {
+      _controller.removeListener(_publishAndroidLocale);
+    }
     _notices?.dispose();
     _channel.setMethodCallHandler(null);
   }

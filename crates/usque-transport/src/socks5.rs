@@ -1933,7 +1933,7 @@ fn spawn_direct_udp_receiver(
                     context.counters.record_received(length);
                     // SOCKS UDP wire addresses carry no IPv6 zone. The owned
                     // socket and generation already bind the physical scope.
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", target_os = "ios"))]
                     let source = if matches!(source.ip(), IpAddr::V6(ip) if ip.is_unicast_link_local())
                     {
                         SocketAddr::new(source.ip(), source.port())

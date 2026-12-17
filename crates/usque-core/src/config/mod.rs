@@ -965,7 +965,7 @@ impl FrontendSettings {
     }
 
     pub const fn platform_default() -> Self {
-        if cfg!(target_os = "android") {
+        if cfg!(any(target_os = "android", target_os = "ios")) {
             Self::android_default()
         } else {
             Self::windows_default()
@@ -1041,7 +1041,7 @@ pub enum OperatingMode {
 
 impl OperatingMode {
     pub const fn legacy_platform_default() -> Self {
-        if cfg!(target_os = "android") {
+        if cfg!(any(target_os = "android", target_os = "ios")) {
             Self::Vpn
         } else {
             Self::Socks5

@@ -55,9 +55,11 @@ class AppController extends ChangeNotifier {
 
   String? _lastProtonCompletedJob;
   bool get protonGuestLoginSupported =>
-      defaultTargetPlatform != TargetPlatform.macOS;
+      defaultTargetPlatform != TargetPlatform.macOS &&
+      defaultTargetPlatform != TargetPlatform.iOS;
   bool get protonHumanVerificationSupported =>
-      defaultTargetPlatform != TargetPlatform.macOS;
+      defaultTargetPlatform != TargetPlatform.macOS &&
+      defaultTargetPlatform != TargetPlatform.iOS;
 
   Future<ProtonVpnResult> protonVpn(
     Map<String, Object?> command, {
@@ -733,6 +735,7 @@ class AppController extends ChangeNotifier {
     _ => true,
   };
   bool get systemProxyOutputSupported => switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS => false,
     TargetPlatform.linux ||
     TargetPlatform.macOS => engineCapabilities?.systemProxy == true,
     _ => true,
@@ -1211,7 +1214,7 @@ class AppController extends ChangeNotifier {
     // desktop transport; an update host must not delay keyring validation.
     final bootstrap = _finishBootstrap();
     unawaited(diagnostics.restore(silent: true));
-    unawaited(_updateDownloader.cleanupStale());
+    unawaited(_updateDownloader.cleanupStale().catchError((Object _) {}));
     if (updateChecksEnabled && !_startupUpdateCheckStarted) {
       _startupUpdateCheckStarted = true;
       unawaited(_checkForUpdates(manual: false, silent: true));

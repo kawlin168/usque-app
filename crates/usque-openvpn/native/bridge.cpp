@@ -12,11 +12,18 @@
 #include <openvpn/tun/extern/config.hpp>
 #include <openvpn/tun/builder/capture.hpp>
 #include <openvpn/tun/tunmtu.hpp>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace {
 using namespace openvpn;
 constexpr size_t MAX_PACKETS = 256;
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+constexpr size_t MAX_BYTES = 1 * 1024 * 1024;
+#else
 constexpr size_t MAX_BYTES = 4 * 1024 * 1024;
+#endif
 constexpr size_t MAX_PACKET = 65535;
 // The pinned Core's default tcp-queue-limit drops plaintext above 64 queued
 // transport packets, for both external TCP and UDP transports. Apply pressure

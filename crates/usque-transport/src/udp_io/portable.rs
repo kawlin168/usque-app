@@ -82,11 +82,11 @@ pub(super) fn try_send_batch(
     let raw_socket = socket2::SockRef::from(socket);
     // Connection state cannot change inside this synchronous callback. Query
     // it once per batch instead of adding a getpeername call per datagram.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     let peer = PeerRoute::from_peer(socket.peer_addr());
     let mut sent = 0;
     for datagram in batch.iter().take(UDP_ACTOR_DRAIN_LIMIT) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         let result = match peer.mode(datagram.destination) {
             Ok(PeerSendMode::Connected) => raw_socket.send(datagram.payload),
             Ok(PeerSendMode::SendTo) => {
@@ -94,7 +94,7 @@ pub(super) fn try_send_batch(
             }
             Err(error) => Err(error),
         };
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         let result = raw_socket.send_to(datagram.payload, &datagram.destination.into());
         match result {
             Ok(length) if length == datagram.payload.len() => {
@@ -292,21 +292,21 @@ fn send_offloaded_run(socket: &UdpSocket, run: &[SendDatagram<'_>]) -> io::Resul
 
 /// macOS physical sockets may be connected before handoff. A connected socket
 /// must use `send` and only for its exact peer; otherwise use `send_to`.
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(any(test, target_os = "macos", target_os = "ios"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PeerRoute {
     Connected(SocketAddr),
     Unconnected,
 }
 
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(any(test, target_os = "macos", target_os = "ios"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PeerSendMode {
     Connected,
     SendTo,
 }
 
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(any(test, target_os = "macos", target_os = "ios"))]
 impl PeerRoute {
     fn from_peer(peer: io::Result<SocketAddr>) -> Self {
         match peer {

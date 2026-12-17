@@ -48,6 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final strings = controller.strings;
     final bool android = defaultTargetPlatform == TargetPlatform.android;
+    final bool ios = defaultTargetPlatform == TargetPlatform.iOS;
     final bool desktop =
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
@@ -112,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         title: Text(strings.get('kill_switch')),
                         subtitle: Text(
                           strings.get(
-                            android
+                            android || ios
                                 ? 'kill_switch_help_android'
                                 : defaultTargetPlatform ==
                                           TargetPlatform.macOS &&
@@ -247,19 +248,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                     ),
-                    ContentSection(
-                      padding: RowInsets.tile,
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(LucideIcons.power),
-                        title: Text(strings.get('start_on_boot')),
-                        subtitle: android
-                            ? Text(strings.get('start_on_boot_android'))
-                            : null,
-                        value: controller.startOnBoot,
-                        onChanged: controller.setStartOnBoot,
+                    if (desktop || android)
+                      ContentSection(
+                        padding: RowInsets.tile,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(LucideIcons.power),
+                          title: Text(strings.get('start_on_boot')),
+                          subtitle: android
+                              ? Text(strings.get('start_on_boot_android'))
+                              : null,
+                          value: controller.startOnBoot,
+                          onChanged: controller.setStartOnBoot,
+                        ),
                       ),
-                    ),
                     if (android)
                       ContentSection(
                         padding: RowInsets.tile,
@@ -717,7 +719,9 @@ class _Picker<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final bool touchPlatform = theme.platform == TargetPlatform.android;
+    final bool touchPlatform =
+        theme.platform == TargetPlatform.android ||
+        theme.platform == TargetPlatform.iOS;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: touchPlatform ? 48 : 0),
       child: DecoratedBox(

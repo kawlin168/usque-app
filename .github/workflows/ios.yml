@@ -1,0 +1,99 @@
+name: iOS IPA
+
+on:
+  push:
+    branches:
+      - 'feat/ios*'
+      - 'ios/**'
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - '.github/workflows/ios.yml'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'apps/usque_gui/**'
+      - 'crates/**'
+      - 'third_party/boring-sys-4.22.0/**'
+      - 'tool/build_ios_ipa.sh'
+      - 'tool/prepare_ios_xcodeproj.py'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ipa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CMAKE_GENERATOR: Ninja
+  FLUTTER_COMMIT: 84fc5cbb223bc12f83d65b647ff8a56caf779ffd
+  FLUTTER_VERSION: 3.44.7
+
+jobs:
+  ios-ipa:
+    name: Build iOS arm64 IPA
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+
+      - name: Validate repository policy and native source locks
+        run: |
+          python3 tool/check_repository_policy.py
+          python3 tool/check_openvpn_sources.py
+
+      - name: Verify Rust formatting
+        run: |
+          rust_channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$rust_channel" --profile minimal --component rustfmt
+          cargo +"$rust_channel" fmt --all --check
+          rustfmt +"$rust_channel" --edition 2021 --check third_party/boring-sys-4.22.0/build/main.rs
+
+      - name: Install Ninja for BoringSSL and OpenVPN CMake builds
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            brew install ninja
+          fi
+          ninja --version
+
+      - name: Build iOS arm64 Release IPA and PacketTunnel extension
+        run: bash tool/build_ios_ipa.sh "$RUNNER_TEMP/ios-dist"
+
+      - name: Verify IPA bundle layout, Mach-O architectures, and entitlements
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([^+]+)\+[0-9]+\r?$/\1/p' apps/usque_gui/pubspec.yaml)
+          ipa="$RUNNER_TEMP/ios-dist/usque-v${version}-ios-arm64.ipa"
+          proxy_ipa="$RUNNER_TEMP/ios-dist/usque-v${version}-ios-arm64-proxy-only.ipa"
+          test -s "$ipa"
+          test -s "$proxy_ipa"
+          entries="$RUNNER_TEMP/ipa-entries.txt"
+          unzip -Z1 "$ipa" > "$entries"
+          grep -Fxq "Payload/Runner.app/Runner" "$entries"
+          grep -Fxq "Payload/Runner.app/Info.plist" "$entries"
+          grep -Fxq "Payload/Runner.app/Frameworks/App.framework/App" "$entries"
+          grep -Fxq "Payload/Runner.app/Frameworks/Flutter.framework/Flutter" "$entries"
+          grep -Fxq "Payload/Runner.app/PlugIns/PacketTunnel.appex/PacketTunnel" "$entries"
+          grep -Fxq "Payload/Runner.app/PlugIns/PacketTunnel.appex/Info.plist" "$entries"
+          ls -lh "$RUNNER_TEMP/ios-dist"
+
+      - name: Upload iOS IPA artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: usque-ios-arm64-ipa
+          path: |
+            ${{ runner.temp }}/ios-dist/*.ipa
+            ${{ runner.temp }}/ios-dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30

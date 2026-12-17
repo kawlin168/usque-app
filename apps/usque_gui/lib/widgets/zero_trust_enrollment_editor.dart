@@ -331,7 +331,8 @@ class ZeroTrustEnrollmentEditorState extends State<ZeroTrustEnrollmentEditor>
   Future<void> _beginZeroTrustLogin() async {
     if (_startingLogin || !widget.enabled) return;
     final nativeAuthBrowser =
-        Theme.of(context).platform == TargetPlatform.macOS;
+        Theme.of(context).platform == TargetPlatform.macOS ||
+        Theme.of(context).platform == TargetPlatform.iOS;
     final generation = ++_inputGeneration;
     final controller = widget.controller;
     final owner = _loginOwner;

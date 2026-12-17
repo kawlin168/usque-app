@@ -94,7 +94,10 @@ class _UsqueBootstrapState extends State<UsqueBootstrap>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Desktop tray sessions keep observing while their window is hidden.
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
     switch (state) {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:

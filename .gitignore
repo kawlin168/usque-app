@@ -85,6 +85,10 @@ Thumbs.db
 **/*.pfx
 **/*.mobileprovision
 **/macos/Flutter/ephemeral/
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/libusque_ios.a
+**/ios/.symlinks/
+**/ios/Pods/
 **/linux/flutter/ephemeral/
 **/windows/flutter/ephemeral/
 

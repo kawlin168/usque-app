@@ -76,15 +76,32 @@ pub(crate) struct Limits {
 
 impl Limits {
     pub(crate) const fn platform() -> Self {
-        Self::for_platform(
+        Self::for_platform_ext(
             cfg!(target_os = "android"),
             cfg!(target_pointer_width = "32"),
+            cfg!(target_os = "ios"),
         )
     }
 
+    #[cfg(test)]
     const fn for_platform(android: bool, bits32: bool) -> Self {
+        Self::for_platform_ext(android, bits32, false)
+    }
+
+    const fn for_platform_ext(android: bool, bits32: bool, ios: bool) -> Self {
         const MIB: usize = 1024 * 1024;
-        if android && bits32 {
+        if ios {
+            Self {
+                active: 48,
+                pending: 24,
+                relay: 32 * 1024,
+                initial_connection: 1 << 20,
+                maximum_connection: 4 << 20,
+                initial_stream: 128 << 10,
+                maximum_stream: 1 << 20,
+                buffers: 8 * MIB,
+            }
+        } else if android && bits32 {
             Self {
                 active: 64,
                 pending: 32,

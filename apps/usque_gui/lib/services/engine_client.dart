@@ -594,7 +594,7 @@ class MethodChannelEngineClient
         ).hasMatch(token)) {
       throw const EngineException(
         'ENGINE_IPC_UNAVAILABLE',
-        'The Android control owner was not confirmed.',
+        'The mobile control owner was not confirmed.',
       );
     }
     return token;
@@ -953,7 +953,7 @@ class MethodChannelEngineClient
       if (value is! Map) {
         throw const EngineException(
           'ENGINE_EVENT_INVALID',
-          'The Android VPN process sent an invalid status event.',
+          'The mobile VPN process sent an invalid status event.',
         );
       }
       final map = Map<Object?, Object?>.from(value);

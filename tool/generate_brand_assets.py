@@ -174,6 +174,37 @@ def save_macos(source: Image.Image) -> None:
         )
 
 
+def save_ios(source: Image.Image, monochrome: Image.Image) -> None:
+    destination = FLUTTER / "ios" / "Runner" / "Assets.xcassets" / "AppIcon.appiconset"
+    destination.mkdir(parents=True, exist_ok=True)
+    disk_bounds = source.getchannel("A").getbbox()
+    ios_icons = {
+        "Icon-App-20x20@1x.png": 20,
+        "Icon-App-20x20@2x.png": 40,
+        "Icon-App-20x20@3x.png": 60,
+        "Icon-App-29x29@1x.png": 29,
+        "Icon-App-29x29@2x.png": 58,
+        "Icon-App-29x29@3x.png": 87,
+        "Icon-App-40x40@1x.png": 40,
+        "Icon-App-40x40@2x.png": 80,
+        "Icon-App-40x40@3x.png": 120,
+        "Icon-App-60x60@2x.png": 120,
+        "Icon-App-60x60@3x.png": 180,
+        "Icon-App-76x76@1x.png": 76,
+        "Icon-App-76x76@2x.png": 152,
+        "Icon-App-83.5x83.5@2x.png": 167,
+        "Icon-App-1024x1024@1x.png": 1024,
+    }
+    for filename, size in ios_icons.items():
+        artwork_size = max(1, round(size * 72 / 108))
+        line_layer = fit_artwork(monochrome, size, artwork_size, reference_bounds=disk_bounds)
+        foreground = Image.new("RGBA", line_layer.size, LIGHT_LINE)
+        foreground.putalpha(line_layer.getchannel("A"))
+        background = Image.new("RGBA", (size, size), (*LIGHT_FILL, 255))
+        background.alpha_composite(foreground)
+        background.convert("RGB").save(destination / filename, optimize=True)
+
+
 def save_macos_menu_bar(monochrome: Image.Image) -> None:
     destination = FLUTTER / "macos" / "Runner" / "Assets.xcassets" / "MenuBarMark.imageset"
     destination.mkdir(parents=True, exist_ok=True)
@@ -230,6 +261,7 @@ def main() -> None:
     mask = line_mask(source)
     monochrome = monochrome_logo(mask)
     save_android(source, monochrome)
+    save_ios(source, monochrome)
     save_macos(source)
     save_macos_menu_bar(monochrome)
     save_windows(source)

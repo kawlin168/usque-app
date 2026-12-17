@@ -10,7 +10,9 @@ use ts_netstack_smoltcp::netcore::flume;
 use zeroize::Zeroize;
 
 pub(super) const BLOCK: usize = 32 << 10;
-const IDLE_BYTES: usize = if cfg!(all(target_os = "android", target_pointer_width = "32")) {
+const IDLE_BYTES: usize = if cfg!(target_os = "ios") {
+    256 << 10
+} else if cfg!(all(target_os = "android", target_pointer_width = "32")) {
     512 << 10
 } else {
     2 << 20

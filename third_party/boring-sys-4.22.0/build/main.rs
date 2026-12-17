@@ -294,19 +294,20 @@ fn get_boringssl_cmake_config(config: &Config) -> cmake::Config {
                 boringssl_cmake.define(name, value);
             }
 
-            // Bitcode is always on.
-            let bitcode_cflag = "-fembed-bitcode";
+            let deployment =
+                env::var("IPHONEOS_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".to_string());
+            boringssl_cmake.define("CMAKE_OSX_DEPLOYMENT_TARGET", &deployment);
 
-            // Hack for Xcode 10.1.
             let target_cflag = if config.target_arch == "x86_64" {
-                "-target x86_64-apple-ios-simulator"
+                format!("-target x86_64-apple-ios{deployment}-simulator")
+            } else if config.target == "aarch64-apple-ios-sim" {
+                format!("-target arm64-apple-ios{deployment}-simulator")
             } else {
-                ""
+                format!("-miphoneos-version-min={deployment}")
             };
 
-            let cflag = format!("{bitcode_cflag} {target_cflag}");
-            boringssl_cmake.define("CMAKE_ASM_FLAGS", &cflag);
-            boringssl_cmake.cflag(&cflag);
+            boringssl_cmake.define("CMAKE_ASM_FLAGS", &target_cflag);
+            boringssl_cmake.cflag(&target_cflag);
         }
 
         "windows" if config.host.contains("windows") => {
@@ -465,6 +466,17 @@ fn get_extra_clang_args_for_bindgen(config: &Config) -> Vec<String> {
             sysroot.truncate(sysroot.trim_end().len());
             params.push("-isysroot".to_string());
             params.push(sysroot);
+            if config.target_os == "ios" {
+                let deployment =
+                    env::var("IPHONEOS_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".to_string());
+                let clang_target = match config.target.as_str() {
+                    "aarch64-apple-ios-sim" => format!("arm64-apple-ios{deployment}-simulator"),
+                    "x86_64-apple-ios" => format!("x86_64-apple-ios{deployment}-simulator"),
+                    "aarch64-apple-ios" => format!("arm64-apple-ios{deployment}"),
+                    other => other.to_string(),
+                };
+                params.push(format!("--target={clang_target}"));
+            }
         }
         "android" => {
             let mut android_sysroot = config

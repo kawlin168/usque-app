@@ -359,6 +359,7 @@ class ProtonVpnPanelState extends State<ProtonVpnPanel> {
       return;
     }
     if ((defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS &&
             _resumeVerificationJob != _job['id']) ||
         _state != 'waiting_verification' ||
         _busy ||

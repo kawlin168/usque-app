@@ -36,6 +36,19 @@ fn main() {
         build.define("ANDROID_ABI", abi);
         build.define("ANDROID_PLATFORM", "android-24");
         build.define("ANDROID_STL", "c++_static");
+    } else if target.contains("ios") {
+        let (arch, sysroot) = match target.as_str() {
+            "aarch64-apple-ios" => ("arm64", "iphoneos"),
+            "aarch64-apple-ios-sim" => ("arm64", "iphonesimulator"),
+            "x86_64-apple-ios" => ("x86_64", "iphonesimulator"),
+            _ => panic!("unsupported iOS target: {target}"),
+        };
+        let deployment =
+            std::env::var("IPHONEOS_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".to_owned());
+        build.define("CMAKE_SYSTEM_NAME", "iOS");
+        build.define("CMAKE_OSX_ARCHITECTURES", arch);
+        build.define("CMAKE_OSX_SYSROOT", sysroot);
+        build.define("CMAKE_OSX_DEPLOYMENT_TARGET", &deployment);
     }
     let out = build.build();
     println!("cargo:rustc-link-search=native={}/lib", out.display());

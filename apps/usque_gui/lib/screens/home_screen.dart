@@ -52,7 +52,8 @@ class HomeScreen extends StatelessWidget {
         defaultTargetPlatform != TargetPlatform.linux &&
         defaultTargetPlatform != TargetPlatform.macOS &&
         (viewport.width < 760 ||
-            defaultTargetPlatform == TargetPlatform.android &&
+            (defaultTargetPlatform == TargetPlatform.android ||
+                    defaultTargetPlatform == TargetPlatform.iOS) &&
                 viewport.shortestSide < 600);
     void openChainProxy() => Navigator.of(context).push<void>(
       MaterialPageRoute(
