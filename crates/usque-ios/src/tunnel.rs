@@ -210,8 +210,13 @@ unsafe impl Send for TunnelCallbacks {}
 unsafe impl Sync for TunnelCallbacks {}
 
 impl TunnelCallbacks {
-    fn platform_call(&self, request: &Value, expect_output: bool) -> Result<Option<Vec<u8>>, String> {
-        let encoded = serde_json::to_vec(request).map_err(|_| "PLATFORM_JSON_INVALID".to_owned())?;
+    fn platform_call(
+        &self,
+        request: &Value,
+        expect_output: bool,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let encoded =
+            serde_json::to_vec(request).map_err(|_| "PLATFORM_JSON_INVALID".to_owned())?;
         if !self.lifetime.is_active() {
             return Err("TUNNEL_CLOSED".to_owned());
         }
@@ -530,10 +535,10 @@ impl TunnelController {
         // Keep local proxy listeners off inside the 50 MB extension unless explicitly requested.
         profile.frontends.tunnel = true;
         profile.proxy.system_proxy = false;
-        if let Some(pw) = payload.proxy_password {
-            if !pw.is_empty() {
-                profile.proxy.auth_password = Some(pw);
-            }
+        if let Some(pw) = payload.proxy_password
+            && !pw.is_empty()
+        {
+            profile.proxy.auth_password = Some(pw);
         }
         profile.canonicalize_mode();
 
@@ -616,8 +621,12 @@ impl TunnelController {
             let (inbound_tx, inbound_rx) = mpsc::channel::<Vec<Bytes>>(INBOUND_QUEUE_CAPACITY);
             let pump_cancel = cancel.child_token();
             let pump_callbacks = Arc::clone(&callbacks);
-            let pump_task =
-                tokio::spawn(run_packet_pump(tun_io, inbound_rx, pump_callbacks, pump_cancel));
+            let pump_task = tokio::spawn(run_packet_pump(
+                tun_io,
+                inbound_rx,
+                pump_callbacks,
+                pump_cancel,
+            ));
 
             let exit_info = Arc::new(Mutex::new(None));
             let probe_task = tokio::spawn(spawn_exit_probe(

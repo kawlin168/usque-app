@@ -269,7 +269,8 @@ pub fn mobile_profile_to_core(source: MobileProfileInput) -> Result<Profile, Str
                     .map_err(|_| "WARP_DNS_BOOTSTRAP_INVALID".to_owned())
             })
             .collect::<Result<Vec<_>, _>>()?,
-        port: u16::try_from(source.warp_dns.port).map_err(|_| "WARP_DNS_PORT_INVALID".to_owned())?,
+        port: u16::try_from(source.warp_dns.port)
+            .map_err(|_| "WARP_DNS_PORT_INVALID".to_owned())?,
     };
     warp_dns.canonicalize();
 
@@ -603,9 +604,12 @@ pub fn build_profile_catalog_json(config: &AppConfig, vault: &dyn SecretStore) -
             .or(binding);
 
         let (provider_name, org_name, license_state, account_type) = match effective_provider {
-            Some(IdentityProvider::ZeroTrust { organization }) => {
-                ("zeroTrust", organization.as_str(), "notApplicable", "Zero Trust")
-            }
+            Some(IdentityProvider::ZeroTrust { organization }) => (
+                "zeroTrust",
+                organization.as_str(),
+                "notApplicable",
+                "Zero Trust",
+            ),
             _ => {
                 let entitlement = config
                     .consumer_entitlements

@@ -10,16 +10,9 @@ use usque_core::{
 };
 use usque_transport::{DataPlaneRuntime, RuntimeHealth};
 
+#[derive(Default)]
 pub struct RateTracker {
     state: Mutex<Option<(Instant, u64, u64)>>,
-}
-
-impl Default for RateTracker {
-    fn default() -> Self {
-        Self {
-            state: Mutex::new(None),
-        }
-    }
 }
 
 impl RateTracker {
@@ -29,7 +22,7 @@ impl RateTracker {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let rates = if let Some((prev_time, prev_rx, prev_tx)) = *guard {
+        if let Some((prev_time, prev_rx, prev_tx)) = *guard {
             let elapsed = now.saturating_duration_since(prev_time).as_secs_f64();
             if elapsed >= 0.15 {
                 let rx_rate = ((bytes_received.saturating_sub(prev_rx)) as f64 / elapsed) as u64;
@@ -42,8 +35,7 @@ impl RateTracker {
         } else {
             *guard = Some((now, bytes_received, bytes_sent));
             (0, 0)
-        };
-        rates
+        }
     }
 
     pub fn reset(&self) {

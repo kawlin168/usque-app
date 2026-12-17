@@ -38,11 +38,7 @@ pub struct UsqueIosTunnel {
     controller: TunnelController,
 }
 
-unsafe fn slice_from_raw<'a>(
-    data: *const u8,
-    len: usize,
-    max_len: usize,
-) -> Option<&'a [u8]> {
+unsafe fn slice_from_raw<'a>(data: *const u8, len: usize, max_len: usize) -> Option<&'a [u8]> {
     if len == 0 {
         return Some(&[]);
     }

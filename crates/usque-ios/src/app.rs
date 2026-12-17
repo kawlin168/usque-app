@@ -417,9 +417,9 @@ impl AppController {
             .store
             .update(|cfg| -> Result<(), StoreError> {
                 if cfg.account(id).is_none() {
-                    return Err(StoreError::Config(usque_core::ConfigError::ProfileNotFound(
-                        id,
-                    )));
+                    return Err(StoreError::Config(
+                        usque_core::ConfigError::ProfileNotFound(id),
+                    ));
                 }
                 cfg.active_profile_id = Some(id);
                 Ok(())
@@ -577,7 +577,9 @@ impl AppController {
                 let team = args
                     .get("team_name")
                     .and_then(Value::as_str)
-                    .ok_or_else(|| AppError::new("ZERO_TRUST_TEAM_INVALID", "Missing team name."))?;
+                    .ok_or_else(|| {
+                        AppError::new("ZERO_TRUST_TEAM_INVALID", "Missing team name.")
+                    })?;
                 let callback = args
                     .get("callback_uri")
                     .and_then(Value::as_str)
@@ -619,9 +621,9 @@ impl AppController {
             }
         };
 
-        let secret_json = identity
-            .to_portable_secret_json()
-            .map_err(|_| AppError::new("IDENTITY_SERIALIZATION_FAILED", "Could not encode secret."))?;
+        let secret_json = identity.to_portable_secret_json().map_err(|_| {
+            AppError::new("IDENTITY_SERIALIZATION_FAILED", "Could not encode secret.")
+        })?;
         self.vault
             .put_secret(profile_id, RECORD_WARP_SECRET, secret_json.as_bytes())
             .map_err(|e| AppError::new("KEYCHAIN_WRITE_FAILED", e))?;
@@ -715,7 +717,10 @@ impl AppController {
         } else {
             Some(
                 usque_core::normalize_zero_trust_team(requested_team).map_err(|_| {
-                    AppError::new("ZERO_TRUST_TEAM_INVALID", "Invalid Zero Trust organization.")
+                    AppError::new(
+                        "ZERO_TRUST_TEAM_INVALID",
+                        "Invalid Zero Trust organization.",
+                    )
                 })?,
             )
         };
@@ -1142,9 +1147,9 @@ impl AppController {
                 known_rev = known_revision;
             }
             EndpointSubscriptionCommand::ListPage { offset, .. } => {
-                let catalog = sub_store
-                    .load_or_default()
-                    .map_err(|_| AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", "Read failed."))?;
+                let catalog = sub_store.load_or_default().map_err(|_| {
+                    AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", "Read failed.")
+                })?;
                 let slice: Vec<_> = catalog.subscriptions.iter().skip(offset).take(8).collect();
                 return Ok(json!({
                     "catalog_revision": catalog_revision(&catalog),
@@ -1209,7 +1214,9 @@ impl AppController {
                         cat.subscriptions.push(sub);
                         Ok(())
                     })
-                    .map_err(|e| AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", e.to_string()))?;
+                    .map_err(|e| {
+                        AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", e.to_string())
+                    })?;
             }
             EndpointSubscriptionCommand::Update {
                 id,
@@ -1279,9 +1286,9 @@ impl AppController {
                     .map_err(|e| AppError::new("SUBSCRIPTION_DELETE_FAILED", e.to_string()))?;
             }
             EndpointSubscriptionCommand::Refresh { id } => {
-                let current = sub_store
-                    .load_or_default()
-                    .map_err(|_| AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", "Read failed."))?;
+                let current = sub_store.load_or_default().map_err(|_| {
+                    AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", "Read failed.")
+                })?;
                 let url = current
                     .subscriptions
                     .iter()
@@ -1346,9 +1353,9 @@ impl AppController {
                     })
                     .map_err(|e| AppError::new("SUBSCRIPTION_SELECT_FAILED", e.to_string()))?;
 
-                let catalog = sub_store
-                    .load_or_default()
-                    .map_err(|_| AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", "Read failed."))?;
+                let catalog = sub_store.load_or_default().map_err(|_| {
+                    AppError::new("SUBSCRIPTION_STORAGE_UNAVAILABLE", "Read failed.")
+                })?;
                 let cfg_now = self.load_config()?;
                 let active_acc = cfg_now
                     .active_profile_id
@@ -1408,11 +1415,10 @@ impl AppController {
                         .subscriptions
                         .iter_mut()
                         .find(|s| s.id == subscription_id)
+                        && let Some(ep) = sub.endpoints.iter_mut().find(|e| e.id == endpoint_id)
                     {
-                        if let Some(ep) = sub.endpoints.iter_mut().find(|e| e.id == endpoint_id) {
-                            ep.pinned = pinned;
-                            sub.revision = Uuid::new_v4();
-                        }
+                        ep.pinned = pinned;
+                        sub.revision = Uuid::new_v4();
                     }
                     Ok(())
                 });
@@ -1485,9 +1491,9 @@ impl AppController {
             let req = usque_core::warp_wireguard::Request::parse(&raw)
                 .map_err(|_| AppError::new("WARP_GENERATION_INVALID", "Invalid request."))?;
             let config = self.load_config()?;
-            let profile = config
-                .active_profile()
-                .ok_or_else(|| AppError::new("WARP_GENERATION_UNAVAILABLE", "No active profile."))?;
+            let profile = config.active_profile().ok_or_else(|| {
+                AppError::new("WARP_GENERATION_UNAVAILABLE", "No active profile.")
+            })?;
             let identity = self
                 .vault
                 .get_secret(profile.id, RECORD_WARP_SECRET)
@@ -1587,8 +1593,9 @@ impl AppController {
                         {
                             let token = CancellationToken::new();
                             let source = DisconnectedWarpCatalogue;
-                            let _ =
-                                rt.block_on(downloader.node_operation(&req, primary, &source, &token));
+                            let _ = rt.block_on(
+                                downloader.node_operation(&req, primary, &source, &token),
+                            );
                         }
                     });
                 }
@@ -1604,8 +1611,9 @@ impl AppController {
                 .get("command_json")
                 .and_then(Value::as_str)
                 .ok_or_else(|| AppError::new("PROTON_INVALID_REQUEST", "Missing command_json."))?;
-            let req = usque_core::proton_vpn::Request::parse(cmd_json)
-                .map_err(|_| AppError::new("PROTON_INVALID_REQUEST", "Malformed Proton request."))?;
+            let req = usque_core::proton_vpn::Request::parse(cmd_json).map_err(|_| {
+                AppError::new("PROTON_INVALID_REQUEST", "Malformed Proton request.")
+            })?;
             let sensitive_bytes = match args.get("sensitive_input_b64").and_then(Value::as_str) {
                 Some(b64) if !b64.is_empty() => Zeroizing::new(
                     BASE64
@@ -1621,10 +1629,7 @@ impl AppController {
                     sensitive_bytes,
                     None,
                     usque_transport::proton_vpn::ClientConfig::default(),
-                    (
-                        usque_transport::proton_vpn::AccountContext::Direct,
-                        None,
-                    ),
+                    (usque_transport::proton_vpn::AccountContext::Direct, None),
                 )
                 .map_err(|e| AppError::new("PROTON_FAILED", e.to_string()))?;
             let metadata = serde_json::to_value(&output.response)
@@ -1709,8 +1714,8 @@ impl AppController {
             .get("country_code")
             .and_then(Value::as_str)
             .ok_or_else(|| AppError::new("INVALID_ARGUMENT", "Missing country_code."))?;
-        let fetcher = ReqwestFetch::new()
-            .map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
+        let fetcher =
+            ReqwestFetch::new().map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
         let downloader = GeoDownloader::new(&self.config_dir, fetcher);
         let updates = self
             .tokio_rt
@@ -1722,8 +1727,8 @@ impl AppController {
     }
 
     fn update_all_geo_rules_cmd(&self) -> Result<Value, AppError> {
-        let fetcher = ReqwestFetch::new()
-            .map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
+        let fetcher =
+            ReqwestFetch::new().map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
         let downloader = GeoDownloader::new(&self.config_dir, fetcher);
         let updates = self
             .tokio_rt
@@ -1735,8 +1740,8 @@ impl AppController {
     }
 
     fn update_ads_rules_cmd(&self) -> Result<Value, AppError> {
-        let fetcher = ReqwestFetch::new()
-            .map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
+        let fetcher =
+            ReqwestFetch::new().map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
         let downloader = GeoDownloader::new(&self.config_dir, fetcher);
         let updates = self
             .tokio_rt
@@ -1858,7 +1863,8 @@ impl AppController {
 
         // Hydrate any bound endpoint subscription.
         if let Some(sub_id) = profile.endpoint.subscription_id
-            && let Ok(sub_cat) = EndpointSubscriptionStore::in_directory(&self.config_dir).load_or_default()
+            && let Ok(sub_cat) =
+                EndpointSubscriptionStore::in_directory(&self.config_dir).load_or_default()
             && let Ok(resolved) = sub_cat.resolve_target(sub_id, config.account_tier(profile.id))
         {
             profile.subscription_endpoint = Some(resolved.endpoint);
@@ -1943,10 +1949,10 @@ impl AppController {
             chain: serialized_chain,
             geo_cache_dir: Some(self.config_dir.to_string_lossy().into_owned()),
         };
-        let session_json = Zeroizing::new(
-            serde_json::to_string(&session_payload)
-                .map_err(|_| AppError::new("SESSION_ENCODE_FAILED", "Could not encode session."))?,
-        );
+        let session_json =
+            Zeroizing::new(serde_json::to_string(&session_payload).map_err(|_| {
+                AppError::new("SESSION_ENCODE_FAILED", "Could not encode session.")
+            })?);
         Ok(json!({
             "mode": "vpn",
             "session_json": session_json.as_str(),

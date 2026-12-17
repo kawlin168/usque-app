@@ -9,14 +9,24 @@ from pathlib import Path
 
 BUNDLE_ID = "io.github.georgexie2333.usque"
 DEPLOYMENT_TARGET = "15.0"
-RUST_LDFLAGS = (
-    "OTHER_LDFLAGS = $(inherited) "
-    '-force_load "$(PROJECT_DIR)/Flutter/libusque_ios.a" '
-    "-lc++ -lz -lresolv "
-    "-framework NetworkExtension -framework Network "
-    "-framework AuthenticationServices -framework Security -framework WebKit"
-)
-BRIDGING_HEADER = 'SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h"'
+PBX_OTHER_LDFLAGS = """\t\t\t\tOTHER_LDFLAGS = (
+\t\t\t\t\t"$(inherited)",
+\t\t\t\t\t"-force_load",
+\t\t\t\t\t"$(PROJECT_DIR)/Flutter/libusque_ios.a",
+\t\t\t\t\t"-lc++",
+\t\t\t\t\t"-lz",
+\t\t\t\t\t"-lresolv",
+\t\t\t\t\t"-framework",
+\t\t\t\t\t"NetworkExtension",
+\t\t\t\t\t"-framework",
+\t\t\t\t\t"Network",
+\t\t\t\t\t"-framework",
+\t\t\t\t\t"AuthenticationServices",
+\t\t\t\t\t"-framework",
+\t\t\t\t\t"Security",
+\t\t\t\t\t"-framework",
+\t\t\t\t\t"WebKit",
+\t\t\t\t);"""
 
 
 def _pbx_id(seed: str) -> str:
@@ -28,12 +38,9 @@ def patch_xcconfig(path: Path) -> None:
     lines = [
         line
         for line in text.splitlines()
-        if not line.startswith(("OTHER_LDFLAGS", "IPHONEOS_DEPLOYMENT_TARGET"))
-        and not line.startswith("SWIFT_OBJC_BRIDGING_HEADER")
+        if not line.startswith("IPHONEOS_DEPLOYMENT_TARGET")
     ]
     lines.append(f"IPHONEOS_DEPLOYMENT_TARGET = {DEPLOYMENT_TARGET}")
-    lines.append(BRIDGING_HEADER)
-    lines.append(RUST_LDFLAGS)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
@@ -64,10 +71,16 @@ def patch_pbxproj(pbxproj: Path, extra_swift_files: list[str]) -> None:
         text,
     )
     text = re.sub(
-        r"PRODUCT_BUNDLE_IDENTIFIER = [^;]+;",
+        r"PRODUCT_BUNDLE_IDENTIFIER = (?!.*RunnerTests)[^;]+;",
         f"PRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID};",
         text,
     )
+    if "libusque_ios.a" not in text:
+        text = text.replace(
+            "\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;",
+            "\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;\n"
+            + PBX_OTHER_LDFLAGS,
+        )
 
     for filename in extra_swift_files:
         if f"/* {filename} */" in text:
