@@ -1,3 +1,5 @@
+#![recursion_limit = "512"]
+
 //! Native Rust engine & `NEPacketTunnelProvider` runtime for iOS.
 
 pub mod app;
