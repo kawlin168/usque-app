@@ -20,15 +20,15 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use usque_core::{
     ExitInfo, Profile, UtcTimestamp, WarpIdentity,
-    chain_exit::{ChainProfileSummary, ImportSecrets, ValidatedProfile},
-    proton_vpn::{LeasePersistence, Record, StoreError as ProtonStoreError, TunnelCredentials},
+    chain_exit::{ChainProfileSummary, ImportError, ImportSecrets, ValidatedProfile},
+    proton_vpn::{LeasePersistence, Record, TunnelCredentials},
     vpngate::{PreparedProfile, ServerSummary},
 };
 use usque_geo::{CountryCode, GeoIpSet, geoip_cache_path};
 use usque_transport::{
     ChainExitStart, DataPlaneRuntime, EndpointPinRefresher, GeoDirectClassifier, GeoDirectPolicy,
     InternalNetwork, MasqueTlsIdentity, PhysicalNetworkAvailability, PhysicalNetworkSnapshot,
-    SocketHandle, SocketProtector, TunPacketIo,
+    SocketHandle, SocketProtector, TransportError, TunPacketIo,
 };
 use zeroize::Zeroizing;
 
@@ -87,17 +87,32 @@ struct MemoryProtonPersistence {
 }
 
 impl LeasePersistence for MemoryProtonPersistence {
-    fn load(&self) -> Result<Record, ProtonStoreError> {
+    fn load(&self) -> Result<Record, ImportError> {
         self.record
             .lock()
             .map(|g| g.clone())
-            .map_err(|_| ProtonStoreError::Storage)
+            .map_err(|_| ImportError::new(0, "proton", "persistence unavailable"))
     }
 
-    fn save(&self, record: &Record) -> Result<(), ProtonStoreError> {
-        let mut guard = self.record.lock().map_err(|_| ProtonStoreError::Storage)?;
+    fn save(&self, record: &Record) -> Result<(), ImportError> {
+        let mut guard = self
+            .record
+            .lock()
+            .map_err(|_| ImportError::new(0, "proton", "persistence unavailable"))?;
         *guard = record.clone();
         Ok(())
+    }
+
+    fn lock(&self) -> Result<std::fs::File, ImportError> {
+        let lock_path = std::env::temp_dir().join("usque-ios-proton.lock");
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock_path)
+            .or_else(|_| std::fs::File::open("/dev/null"))
+            .map_err(|_| ImportError::new(0, "proton", "lock unavailable"))
     }
 }
 
@@ -385,46 +400,33 @@ impl SocketProtector for IosTunnelSocketProtector {
 
 struct IosPinRefresher {
     identity: tokio::sync::Mutex<WarpIdentity>,
-    protector: Arc<dyn SocketProtector>,
 }
 
 #[async_trait]
 impl EndpointPinRefresher for IosPinRefresher {
-    async fn refresh_identity(
+    async fn refresh(
         &self,
-        failed: &MasqueTlsIdentity,
-    ) -> Result<Option<MasqueTlsIdentity>, String> {
+        protector: Arc<dyn SocketProtector>,
+    ) -> Result<MasqueTlsIdentity, TransportError> {
         let mut guard = self.identity.lock().await;
-        if guard.endpoint_pin.spki_der() == failed.expected_endpoint_spki_der.as_slice() {
-            if let Ok(refreshed) = usque_transport::refresh_endpoint_pin_over_protected_socket(
-                &guard,
-                None,
-                Arc::clone(&self.protector),
-            )
-            .await
-            {
-                let updated = WarpIdentity::from_secure_records(
-                    guard.key_pair.clone(),
-                    refreshed.endpoint_pin,
-                    guard.device_id().to_owned(),
-                    guard.access_token().to_owned(),
-                    guard.license().map(ToOwned::to_owned),
-                    guard.provider().clone(),
-                    guard.entitlement(),
-                    refreshed.assigned_ipv4,
-                    refreshed.assigned_ipv6,
-                )
-                .map_err(|_| "PIN_REFRESH_INVALID".to_owned())?;
-                let tls = MasqueTlsIdentity::from_warp_identity(&updated)
-                    .map_err(|_| "PIN_REFRESH_INVALID".to_owned())?;
-                *guard = updated;
-                return Ok(Some(tls));
+        let refreshed =
+            usque_transport::refresh_endpoint_pin_over_protected_socket(&guard, None, protector)
+                .await?;
+        let prev_pin = guard.endpoint_pin.clone();
+        let prev_v4 = guard.assigned_ipv4;
+        let prev_v6 = guard.assigned_ipv6;
+        guard.endpoint_pin = refreshed.endpoint_pin;
+        guard.assigned_ipv4 = refreshed.assigned_ipv4;
+        guard.assigned_ipv6 = refreshed.assigned_ipv6;
+        match MasqueTlsIdentity::from_warp_identity(&guard) {
+            Ok(tls) => Ok(tls),
+            Err(err) => {
+                guard.endpoint_pin = prev_pin;
+                guard.assigned_ipv4 = prev_v4;
+                guard.assigned_ipv6 = prev_v6;
+                Err(err)
             }
-            return Ok(None);
         }
-        MasqueTlsIdentity::from_warp_identity(&guard)
-            .map(Some)
-            .map_err(|_| "PIN_REFRESH_INVALID".to_owned())
     }
 }
 
@@ -538,7 +540,7 @@ impl TunnelController {
         if let Some(pw) = payload.proxy_password
             && !pw.is_empty()
         {
-            profile.proxy.auth_password = Some(pw);
+            profile.proxy.auth_password = Some(Zeroizing::new(pw.as_bytes().to_vec()));
         }
         profile.canonicalize_mode();
 
@@ -556,7 +558,6 @@ impl TunnelController {
         let protector_dyn: Arc<dyn SocketProtector> = Arc::clone(&protector) as _;
         let refresher: Arc<dyn EndpointPinRefresher> = Arc::new(IosPinRefresher {
             identity: tokio::sync::Mutex::new(identity),
-            protector: Arc::clone(&protector_dyn),
         });
         let cancel = CancellationToken::new();
 

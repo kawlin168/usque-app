@@ -33,8 +33,8 @@ use usque_core::{
     update::{UpdateChecker, UpdateInfo},
     validate_proxy_password, validate_proxy_username,
     vpngate::{
-        CatalogueStore, DirectCatalogueHttp, DirectoryDownloader, ListQuery, NodeAction,
-        NodeRequest, WarpCatalogueSource,
+        CatalogueHttp, CatalogueStore, DirectCatalogueHttp, DirectoryDownloader, DirectoryError,
+        DownloadStage, ListQuery, NodeAction, NodeRequest, WarpCatalogueSource,
     },
 };
 use usque_geo::{AdsRules, GeoDownloader, ReqwestFetch, UpdateStatus};
@@ -58,6 +58,7 @@ use crate::vault::{
 
 pub type EventCallback = unsafe extern "C" fn(*mut c_void, *const u8, usize);
 
+#[derive(Debug)]
 pub struct AppError {
     pub code: String,
     pub message: String,
@@ -114,12 +115,11 @@ struct DisconnectedWarpCatalogue;
 
 #[async_trait]
 impl WarpCatalogueSource for DisconnectedWarpCatalogue {
-    async fn get(
+    async fn open(
         &self,
-        _url: &str,
         _cancel: &CancellationToken,
-    ) -> Result<Vec<u8>, usque_core::vpngate::DirectoryError> {
-        Err(usque_core::vpngate::DirectoryError::Unavailable)
+    ) -> Result<Arc<dyn CatalogueHttp>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
     }
 }
 
@@ -393,9 +393,7 @@ impl AppController {
             .store
             .update(|cfg| -> Result<(), StoreError> {
                 if cfg.profiles.len() <= 1 {
-                    return Err(StoreError::Config(
-                        usque_core::ConfigError::LastProfileCannotBeDeleted,
-                    ));
+                    return Err(StoreError::Config(usque_core::ConfigError::NoProfiles));
                 }
                 cfg.profiles.retain(|a| a.id != id);
                 cfg.identity_bindings.remove(&id);
@@ -418,7 +416,7 @@ impl AppController {
             .update(|cfg| -> Result<(), StoreError> {
                 if cfg.account(id).is_none() {
                     return Err(StoreError::Config(
-                        usque_core::ConfigError::ProfileNotFound(id),
+                        usque_core::ConfigError::MissingActiveProfile(id),
                     ));
                 }
                 cfg.active_profile_id = Some(id);
@@ -802,11 +800,13 @@ impl AppController {
                 let ent = status
                     .map(|s| s.entitlement)
                     .unwrap_or(ConsumerEntitlement::WarpPlus);
+                let device_id = identity.device_id().to_owned();
+                let access_token = identity.access_token().to_owned();
                 WarpIdentity::from_secure_records(
-                    identity.key_pair.clone(),
+                    identity.key_pair,
                     refreshed.endpoint_pin,
-                    identity.device_id().to_owned(),
-                    identity.access_token().to_owned(),
+                    device_id,
+                    access_token,
                     Some(key.to_owned()),
                     IdentityProvider::Consumer,
                     Some(ent),
@@ -848,11 +848,13 @@ impl AppController {
             .block_on(async {
                 client.unbind_license(&identity).await?;
                 let refreshed = client.refresh_endpoint_pin(&identity, None).await?;
+                let device_id = identity.device_id().to_owned();
+                let access_token = identity.access_token().to_owned();
                 WarpIdentity::from_secure_records(
-                    identity.key_pair.clone(),
+                    identity.key_pair,
                     refreshed.endpoint_pin,
-                    identity.device_id().to_owned(),
-                    identity.access_token().to_owned(),
+                    device_id,
+                    access_token,
                     None,
                     IdentityProvider::Consumer,
                     Some(ConsumerEntitlement::Free),
@@ -900,7 +902,7 @@ impl AppController {
 
         validate_proxy_username(username)
             .map_err(|e| AppError::new("PROXY_AUTH_INVALID", e.to_string()))?;
-        validate_proxy_password(password)
+        validate_proxy_password(password.as_bytes())
             .map_err(|e| AppError::new("PROXY_AUTH_INVALID", e.to_string()))?;
 
         self.vault
@@ -1182,9 +1184,7 @@ impl AppController {
                         let se = e.to_subscription_error();
                         AppError::new(se.code(), se.to_string())
                     })?;
-                let text = std::str::from_utf8(&body)
-                    .map_err(|_| AppError::new("SUBSCRIPTION_INVALID_BODY", "Invalid UTF-8."))?;
-                let parsed = parse_subscription_body(text)
+                let parsed = parse_subscription_body(&body)
                     .map_err(|e| AppError::new(e.code(), e.to_string()))?;
                 let mut sub = EndpointSubscription {
                     id: Uuid::new_v4(),
@@ -1308,11 +1308,7 @@ impl AppController {
                         &cancel,
                     ))
                     .map_err(|e| e.to_subscription_error())
-                    .and_then(|bytes| {
-                        let s = std::str::from_utf8(&bytes)
-                            .map_err(|_| SubscriptionError::InvalidBody)?;
-                        parse_subscription_body(s)
-                    });
+                    .and_then(|bytes| parse_subscription_body(&bytes));
                 let _ = sub_store.update(|cat| -> Result<(), StoreError> {
                     if let Some(sub) = cat.subscriptions.iter_mut().find(|s| s.id == id) {
                         let _ = sub.apply_refresh_result(&url, false, now_ms, fetched);
@@ -1533,13 +1529,30 @@ impl AppController {
             .list(&query)
             .map_err(|_| AppError::new("VPN_GATE_CACHE_INVALID", "Cache invalid."))?;
         let progress = self.vpngate_downloader.progress();
-        Ok(json!({
-            "servers": list.servers,
-            "countries": list.countries,
-            "total": list.total,
-            "updated_at": list.updated_at,
-            "progress": progress,
-        }))
+        let mut value = serde_json::to_value(&list)
+            .map_err(|_| AppError::new("VPN_GATE_CACHE_INVALID", "Serialization failed."))?;
+        value["node_progress"] = json!(self.vpngate_downloader.node_progress());
+        value["refresh_stage"] = json!(progress.stage);
+        value["refresh_failures"] = json!(
+            progress
+                .failures
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{:?}: {}: {}",
+                        f.stage,
+                        f.source_url.as_deref().unwrap_or("WARP"),
+                        f.error,
+                    )
+                })
+                .collect::<Vec<_>>()
+        );
+        value["cached"] = json!(
+            list.fetched_at_unix_ms.is_some()
+                && (progress.stage != DownloadStage::Complete
+                    || progress.fetched_at_unix_ms != list.fetched_at_unix_ms)
+        );
+        Ok(value)
     }
 
     fn refresh_vpn_gate(&self, args: &Value) -> Result<Value, AppError> {
@@ -1624,17 +1637,12 @@ impl AppController {
             };
             let output = self
                 .proton_manager
-                .command_with_network(
-                    req,
-                    sensitive_bytes,
-                    None,
-                    usque_transport::proton_vpn::ClientConfig::default(),
-                    (usque_transport::proton_vpn::AccountContext::Direct, None),
-                )
+                .command(req, sensitive_bytes, None)
                 .map_err(|e| AppError::new("PROTON_FAILED", e.to_string()))?;
-            let metadata = serde_json::to_value(&output.response)
+            let metadata = serde_json::to_value(&output.metadata)
                 .map_err(|_| AppError::new("PROTON_INVALID_RESPONSE", "Serialization failed."))?;
-            let handoff_b64 = output.handoff.as_ref().map(|h| BASE64.encode(h.as_slice()));
+            let handoff_b64 = (!output.sensitive_handoff.is_empty())
+                .then(|| BASE64.encode(output.sensitive_handoff.as_slice()));
             Ok(json!({
                 "metadata": metadata,
                 "sensitive_handoff_b64": handoff_b64,
@@ -1685,7 +1693,7 @@ impl AppController {
                 let (status, reason) = match u.status {
                     UpdateStatus::Updated => ("updated", String::new()),
                     UpdateStatus::UpToDate => ("up_to_date", String::new()),
-                    UpdateStatus::Failed(err) => ("failed", err),
+                    UpdateStatus::Failed { reason } => ("failed", reason),
                 };
                 json!({
                     "country_code": u.country_code,
@@ -1716,7 +1724,7 @@ impl AppController {
             .ok_or_else(|| AppError::new("INVALID_ARGUMENT", "Missing country_code."))?;
         let fetcher =
             ReqwestFetch::new().map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
-        let downloader = GeoDownloader::new(&self.config_dir, fetcher);
+        let downloader = GeoDownloader::new(fetcher, &self.config_dir);
         let updates = self
             .tokio_rt
             .block_on(download_geo_rules(&downloader, country, |p| {
@@ -1729,7 +1737,7 @@ impl AppController {
     fn update_all_geo_rules_cmd(&self) -> Result<Value, AppError> {
         let fetcher =
             ReqwestFetch::new().map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
-        let downloader = GeoDownloader::new(&self.config_dir, fetcher);
+        let downloader = GeoDownloader::new(fetcher, &self.config_dir);
         let updates = self
             .tokio_rt
             .block_on(update_all_geo_rules(&downloader, |p| {
@@ -1742,7 +1750,7 @@ impl AppController {
     fn update_ads_rules_cmd(&self) -> Result<Value, AppError> {
         let fetcher =
             ReqwestFetch::new().map_err(|e| AppError::new("GEO_DOWNLOAD_FAILED", e.to_string()))?;
-        let downloader = GeoDownloader::new(&self.config_dir, fetcher);
+        let downloader = GeoDownloader::new(fetcher, &self.config_dir);
         let updates = self
             .tokio_rt
             .block_on(update_ads_rules(&downloader))
@@ -1879,9 +1887,8 @@ impl AppController {
             && let Ok(pw_str) = std::str::from_utf8(&pw_bytes)
             && !pw_str.is_empty()
         {
-            let zeroed = Zeroizing::new(pw_str.to_owned());
-            profile.proxy.auth_password = Some(zeroed.clone());
-            proxy_password = Some(zeroed);
+            profile.proxy.auth_password = Some(Zeroizing::new(pw_str.as_bytes().to_vec()));
+            proxy_password = Some(Zeroizing::new(pw_str.to_owned()));
         }
 
         let secret_bytes = self
@@ -1910,13 +1917,10 @@ impl AppController {
                 .as_ref()
                 .is_some_and(|s| s.source == usque_core::chain_exit::ChainSource::ProtonVpn)
         {
-            usque_transport::proton_vpn::attach(
-                &self.config_dir,
-                self.vault.as_ref(),
-                &profile,
-                prep,
-            )
-            .map_err(|e| AppError::new("PROTON_PREPARE_FAILED", e.to_string()))?;
+            let cipher: Arc<dyn usque_core::chain_exit::store::ProfileCipher> =
+                Arc::new(SharedProfileCipher(Arc::clone(&self.vault)));
+            usque_transport::proton_vpn::attach(&self.config_dir, cipher, prep)
+                .map_err(|e| AppError::new("PROTON_PREPARE_FAILED", e.to_string()))?;
         }
 
         if !profile.frontends.tunnel {

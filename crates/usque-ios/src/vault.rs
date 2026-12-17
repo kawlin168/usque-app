@@ -187,21 +187,25 @@ impl FfiKeychainVault {
     }
 }
 
+fn storage_error() -> ImportError {
+    ImportError::new(0, "vault", "keychain storage unavailable")
+}
+
 impl ProfileCipher for FfiKeychainVault {
     fn seal(&self, id: Uuid, value: &[u8]) -> Result<Vec<u8>, ImportError> {
         let id_str = id.to_string();
         let out = self
             .invoke(OP_ENCRYPT_CHAIN, &id_str, 0, value, true)
-            .map_err(|_| ImportError::Storage)?
-            .ok_or(ImportError::Storage)?;
+            .map_err(|_| storage_error())?
+            .ok_or_else(storage_error)?;
         Ok(out.to_vec())
     }
 
     fn open(&self, id: Uuid, value: &[u8]) -> Result<Zeroizing<Vec<u8>>, ImportError> {
         let id_str = id.to_string();
         self.invoke(OP_DECRYPT_CHAIN, &id_str, 0, value, true)
-            .map_err(|_| ImportError::Storage)?
-            .ok_or(ImportError::Storage)
+            .map_err(|_| storage_error())?
+            .ok_or_else(storage_error)
     }
 }
 
@@ -244,7 +248,7 @@ impl ProfileCipher for MemoryVault {
     fn open(&self, id: Uuid, value: &[u8]) -> Result<Zeroizing<Vec<u8>>, ImportError> {
         let prefix = id.as_bytes();
         if value.len() < prefix.len() || &value[..prefix.len()] != prefix {
-            return Err(ImportError::Storage);
+            return Err(storage_error());
         }
         Ok(Zeroizing::new(value[prefix.len()..].to_vec()))
     }

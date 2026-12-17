@@ -364,7 +364,7 @@ pub fn mobile_profile_to_core(source: MobileProfileInput) -> Result<Profile, Str
                 ]
             }),
             system_proxy: false,
-            udp_idle_timeout_seconds: usque_core::config::DEFAULT_PROXY_UDP_IDLE_TIMEOUT_SECONDS,
+            udp_idle_timeout_seconds: ProxySettings::default().udp_idle_timeout_seconds,
             dns_mode: proxy_dns_mode,
             dns_servers: vec![proxy_dns_v4, proxy_dns_v6],
             auth_username,
