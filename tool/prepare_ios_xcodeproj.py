@@ -11,7 +11,6 @@ BUNDLE_ID = "io.github.georgexie2333.usque"
 DEPLOYMENT_TARGET = "15.0"
 PBX_OTHER_LDFLAGS = """\t\t\t\tOTHER_LDFLAGS = (
 \t\t\t\t\t"$(inherited)",
-\t\t\t\t\t"-force_load",
 \t\t\t\t\t"$(PROJECT_DIR)/Flutter/libusque_ios.a",
 \t\t\t\t\t"-lc++",
 \t\t\t\t\t"-lz",

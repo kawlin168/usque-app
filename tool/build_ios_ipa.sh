@@ -208,7 +208,7 @@ codesign --force --sign - --timestamp=none \
   "$stage_vpn/Payload/Runner.app"
 
 codesign --verify --deep --strict "$stage_vpn/Payload/Runner.app"
-codesign -d --entitlements :- "$stage_vpn/Payload/Runner.app/PlugIns/PacketTunnel.appex" |
+codesign -d --entitlements - --xml "$stage_vpn/Payload/Runner.app/PlugIns/PacketTunnel.appex" |
   grep -q "packet-tunnel-provider"
 
 (
