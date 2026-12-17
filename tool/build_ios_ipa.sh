@@ -68,6 +68,7 @@ if [[ ! -f "apps/usque_gui/ios/Runner.xcodeproj/project.pbxproj" ]]; then
   (
     cd apps/usque_gui
     flutter --suppress-analytics create --platforms=ios --org io.github.georgexie2333 --no-pub .
+    rm -rf usque.iml .idea test/widget_test.dart
   )
   cp -R "$backup_dir/." apps/usque_gui/ios/
 fi
@@ -106,11 +107,15 @@ xcrun swiftc \
   -import-objc-header "$repo_root/crates/usque-ios/include/usque_ios.h" \
   "$repo_root/apps/usque_gui/ios/PacketTunnel/PacketTunnelProvider.swift" \
   "$rust_staticlib" \
+  -framework CoreFoundation \
   -framework Foundation \
   -framework Network \
   -framework NetworkExtension \
   -framework Security \
   -lc++ -lz -lresolv \
+  -Xlinker -rpath -Xlinker /usr/lib/swift \
+  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
+  -Xlinker -rpath -Xlinker @executable_path/../../Frameworks \
   -Xlinker -e -Xlinker _NSExtensionMain \
   -Xlinker -dead_strip \
   -o "$appex_stage/PacketTunnel"

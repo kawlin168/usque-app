@@ -506,12 +506,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
 
         if let v6 = req["assigned_ipv6"] as? String, !v6.isEmpty {
-            let ipv6 = NEIPv6Settings(addresses: [v6], networkPrefixLengths: [128])
+            let ipv6 = NEIPv6Settings(addresses: [v6], networkPrefixLengths: [NSNumber(value: 128)])
             ipv6.includedRoutes = [NEIPv6Route.default()]
             if allowLan {
                 ipv6.excludedRoutes = [
-                    NEIPv6Route(destinationAddress: "fe80::", networkPrefixLength: 10),
-                    NEIPv6Route(destinationAddress: "fc00::", networkPrefixLength: 7),
+                    NEIPv6Route(destinationAddress: "fe80::", networkPrefixLength: NSNumber(value: 10)),
+                    NEIPv6Route(destinationAddress: "fc00::", networkPrefixLength: NSNumber(value: 7)),
                 ]
             }
             settings.ipv6Settings = ipv6

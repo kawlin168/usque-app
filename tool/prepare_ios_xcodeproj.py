@@ -17,6 +17,8 @@ PBX_OTHER_LDFLAGS = """\t\t\t\tOTHER_LDFLAGS = (
 \t\t\t\t\t"-lz",
 \t\t\t\t\t"-lresolv",
 \t\t\t\t\t"-framework",
+\t\t\t\t\t"CoreFoundation",
+\t\t\t\t\t"-framework",
 \t\t\t\t\t"NetworkExtension",
 \t\t\t\t\t"-framework",
 \t\t\t\t\t"Network",

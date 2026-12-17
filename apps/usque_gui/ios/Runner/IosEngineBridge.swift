@@ -4,6 +4,11 @@ import NetworkExtension
 import UIKit
 import UniformTypeIdentifiers
 
+private enum RustOutcome {
+    case success(Any?)
+    case failure(FlutterError)
+}
+
 final class IosEngineBridge: NSObject, FlutterStreamHandler {
     private let methodChannel: FlutterMethodChannel
     private let eventChannel: FlutterEventChannel
@@ -719,7 +724,7 @@ final class IosEngineBridge: NSObject, FlutterStreamHandler {
     private func invokeRustAsync(
         method: String,
         arguments: Any?,
-        completion: @escaping (Result<Any?, FlutterError>) -> Void
+        completion: @escaping (RustOutcome) -> Void
     ) {
         guard let handle = appHandle else {
             DispatchQueue.main.async {

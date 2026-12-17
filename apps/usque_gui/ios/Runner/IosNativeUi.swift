@@ -131,6 +131,9 @@ final class IosZeroTrustCoordinator: NSObject, ASWebAuthenticationPresentationCo
         {
             return window
         }
+        if let fallback = (UIApplication.shared.delegate as? FlutterAppDelegate)?.window {
+            return fallback
+        }
         return ASPresentationAnchor()
     }
 }
@@ -146,11 +149,14 @@ final class IosDocumentCoordinator: NSObject, UIDocumentPickerDelegate {
     private var pendingResult: FlutterResult?
 
     private func topViewController() -> UIViewController? {
-        guard let scene = UIApplication.shared.connectedScenes
+        let sceneRoot = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }),
-              var root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene.windows.first?.rootViewController
-        else {
+            .first(where: { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive })
+            .flatMap { scene in
+                scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
+                    ?? scene.windows.first?.rootViewController
+            }
+        guard var root = sceneRoot ?? (UIApplication.shared.delegate as? FlutterAppDelegate)?.window?.rootViewController else {
             return nil
         }
         while let presented = root.presentedViewController {
