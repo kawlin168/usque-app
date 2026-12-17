@@ -5,7 +5,7 @@ import NetworkExtension
 
 private final class TunnelPhysicalNetworkMonitor {
     private let lock = NSLock()
-    private let monitor = NWPathMonitor()
+    private let monitor = Network.NWPathMonitor()
     private let queue = DispatchQueue(label: "io.github.georgexie2333.usque.tunnel.path")
     private var activeInterfaceIndex: UInt32 = 0
     private var currentGeneration: UInt64 = 1
@@ -34,14 +34,16 @@ private final class TunnelPhysicalNetworkMonitor {
         return currentGeneration
     }
 
-    private func handlePath(_ path: NWPath) {
-        let physical = path.availableInterfaces.first { iface in
-            guard [.wifi, .cellular, .wiredEthernet].contains(iface.type) else {
+    private func handlePath(_ path: Network.NWPath) {
+        let physical = path.availableInterfaces.first(where: { iface in
+            switch iface.type {
+            case .wifi, .cellular, .wiredEthernet:
+                let name = iface.name
+                return !name.hasPrefix("utun") && !name.hasPrefix("ipsec") && !name.hasPrefix("ppp")
+            default:
                 return false
             }
-            let name = iface.name
-            return !name.hasPrefix("utun") && !name.hasPrefix("ipsec") && !name.hasPrefix("ppp")
-        }
+        })
         let nextIndex = physical.flatMap { UInt32(exactly: $0.index) } ?? 0
         var notifyGeneration: UInt64?
         lock.lock()
@@ -150,10 +152,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
+            self.tunnelLock.lock()
+            let activeHandle = self.tunnel
+            self.tunnelLock.unlock()
+            guard let activeHandle else { return }
             var errBuf = UsqueIosBuffer(data: nil, len: 0)
             let status = sessionData.withUnsafeBytes { rawBuf -> Int32 in
                 let ptr = rawBuf.bindMemory(to: UInt8.self).baseAddress
-                return usque_ios_tunnel_start(handle, ptr, sessionData.count, &errBuf)
+                return usque_ios_tunnel_start(activeHandle, ptr, sessionData.count, &errBuf)
             }
             defer { usque_ios_buffer_free(errBuf) }
 

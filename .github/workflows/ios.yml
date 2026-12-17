@@ -76,8 +76,9 @@ jobs:
           fi
           ninja --version
 
-      - name: Cache Rust and Cargo build artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Rust and Cargo build cache
+        id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -87,10 +88,20 @@ jobs:
           key: ios-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'third_party/boring-sys-4.22.0/build/**', 'crates/usque-openvpn/build.rs') }}
           restore-keys: |
             ios-rust-${{ runner.os }}-${{ runner.arch }}-
-          save-always: true
 
       - name: Build iOS arm64 Release IPA and PacketTunnel extension
         run: bash tool/build_ios_ipa.sh "$RUNNER_TEMP/ios-dist"
+
+      - name: Save Rust and Cargo build cache
+        if: always() && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
       - name: Verify IPA bundle layout, Mach-O architectures, and entitlements
         run: |
